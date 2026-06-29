@@ -1,14 +1,18 @@
 # Changelog
 
-## [1.0.0] — 2026-03-21
+## Unreleased
+
+### Changed
+- Removed the unsafe microconf adapter API and its compatibility claims.
+- Switched `mflash_t` to caller-provided partition and statistics storage with explicit capacity.
+- Replaced fixed-size partition state with explicit caller-owned arrays and `size_t` counts.
+- Made NOR erase/write alignment explicit and reject partial updates before driver I/O.
+- Normalized RAM erase to zero-fill and byte-writable erase emulation to validated writes.
+- Documented statistics saturation and CRC32 null/zero-length behavior.
 
 ### Added
-- Partition-based flash abstraction.
-- Support for NOR flash, EEPROM, FRAM, and RAM storage types.
-- Sector-aligned erase for NOR, 0xFF fill for byte-writable types.
-- erase_write() convenience for NOR flash.
-- Bounds checking, read-only partitions.
-- Per-partition I/O statistics.
-- CRC32 computation over flash regions (chunked).
-- microconf I/O adapter.
-- 33 tests.
+- Additional compile-fail, multi-translation-unit, and consumer-compatibility coverage.
+
+## Historical snapshot
+
+The repository bootstrap commit is retained in Git history, but no released version tag is published.

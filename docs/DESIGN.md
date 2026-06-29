@@ -1,23 +1,29 @@
-# Design Rationale
+# Design Notes
 
-## 1. Partition-based (not raw addresses)
-Named partitions prevent address errors. Libraries reference partitions by index, never raw addresses. Partition table is defined once in app init.
+## 1. Caller-owned state
 
-## 2. Storage type awareness
-NOR flash needs erase-before-write. EEPROM/FRAM/RAM don't. The abstraction handles this transparently — erase() does the right thing per type.
+`mflash_t` stores a by-value driver copy and pointers to caller-provided partition and statistics arrays. There is no hidden singleton or adapter registry.
 
-## 3. Single driver, multiple partitions
-One SPI flash chip can have config, log, spool, and boot partitions. One driver serves all of them.
+## 2. Partition validation
 
-## 4. Stats for wear monitoring
-Every read/write/erase is counted per partition. Feed into microhealth as a metric to detect excessive wear.
+Partition registration rejects invalid storage types, duplicate names, overlapping ranges, read-only aliases, and NOR partitions whose base or size are not erase-aligned.
 
-## 5. CRC over region
-Compute CRC without reading entire partition into RAM. Reads in 64-byte chunks. Same CRC32 algorithm as microconf and microboot.
+## 3. Address model
 
-| Decision | Gains | Costs |
-|----------|-------|-------|
-| Partition table | Safety, naming | Max 8 partitions |
-| Type-aware erase | Transparent semantics | Type enum per partition |
-| Single driver | One init, shared HW | All partitions on same chip |
-| Stats | Wear monitoring | 20 bytes per partition |
+All public operations work in partition-relative offsets and use subtraction-based bounds checks. The library rejects requests that would overflow `uint32_t` arithmetic before driver callbacks run.
+
+## 4. Granularity
+
+NOR partitions use explicit erase and program granularities. Byte-writable storage uses program granularity `1`.
+
+## 5. Failure behavior
+
+Driver failures map to `MFLASH_ERR_IO`. NOR erase/write is not transactional. If a driver fails after partial media modification, the caller must recover at a higher layer.
+
+## 6. Statistics
+
+Statistics count successful public operations only and saturate at `UINT32_MAX`.
+
+## 7. CRC
+
+CRC32 helpers are chunked so large regions do not require large stack buffers. `mflash_crc32_region()` uses internal reads and does not inflate public read counters.

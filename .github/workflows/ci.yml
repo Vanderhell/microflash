@@ -1,21 +1,91 @@
-name: CI
+name: ci
 
 on:
   push:
-    branches: [master]
   pull_request:
-    branches: [master]
 
 jobs:
-  build-and-test:
+  linux-gcc:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build-gcc -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DBUILD_TESTING=ON
+      - name: Build
+        run: cmake --build build-gcc
+      - name: Test
+        run: ctest --test-dir build-gcc --output-on-failure
 
-      - name: Build tests
+  linux-clang:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build-clang -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DBUILD_TESTING=ON
+      - name: Build
+        run: cmake --build build-clang
+      - name: Test
+        run: ctest --test-dir build-clang --output-on-failure
+
+  linux-sanitizers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build-san -DCMAKE_C_COMPILER=clang -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" -DBUILD_TESTING=ON
+      - name: Build
+        run: cmake --build build-san
+      - name: Test
+        run: ctest --test-dir build-san --output-on-failure
+
+  windows-msvc:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build-msvc -G "Visual Studio 17 2022" -A x64 -DBUILD_TESTING=ON
+      - name: Build
+        run: cmake --build build-msvc --config Release -- /WX
+      - name: Test
+        run: ctest --test-dir build-msvc -C Release --output-on-failure
+
+  arm-compile-only:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ARM toolchain
+        run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi
+      - name: Compile
+        run: arm-none-eabi-gcc -std=c99 -ffreestanding -fno-builtin -Iinclude -c src/mflash.c -o mflash.o
+
+  static-analysis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y clang-tidy cppcheck
+      - name: clang-tidy
+        run: clang-tidy src/mflash.c -- -std=c99 -Iinclude
+      - name: cppcheck
+        run: cppcheck --enable=warning,style,performance,portability --error-exitcode=1 -I include src/mflash.c tests/test_all.c
+      - name: scan-build
         run: |
-          gcc -std=c99 -Wall -Wextra -Wpedantic -Werror -Iinclude src/mflash.c tests/test_all.c -o test_all
+          scan-build cmake -S . -B build-scan -DBUILD_TESTING=ON
+          scan-build cmake --build build-scan
 
-      - name: Run tests
-        run: ./test_all
+  install-consumer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build-install -DBUILD_TESTING=ON
+      - name: Build
+        run: cmake --build build-install
+      - name: Install
+        run: cmake --install build-install --prefix "${{ runner.temp }}/microflash-install"
+      - name: Consumer configure
+        run: cmake -S tests/consumer -B build-consumer -DCMAKE_PREFIX_PATH="${{ runner.temp }}/microflash-install"
+      - name: Consumer build
+        run: cmake --build build-consumer
+      - name: Consumer test
+        run: ctest --test-dir build-consumer --output-on-failure

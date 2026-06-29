@@ -4,46 +4,49 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![C99](https://img.shields.io/badge/C-99-blue.svg)](https://en.wikipedia.org/wiki/C99)
 
-Unified flash abstraction layer for embedded systems.
+`microflash` is a small C99 flash abstraction for embedded systems.
 
-`microflash` provides one partition-based interface for multiple storage types (NOR, EEPROM, FRAM, RAM) so higher-level libraries can share a single hardware driver contract.
+It provides:
 
-## Why microflash
+- caller-owned partition storage,
+- caller-owned statistics storage,
+- partition-relative read/write/erase operations,
+- CRC32 helpers,
+- per-partition operation counters,
+- explicit NOR erase/write alignment rules.
 
-In embedded projects, config, logs, boot records, and queues are often implemented as separate modules with slightly different read/write/erase semantics. `microflash` standardizes these operations behind one API and one partition table.
+It does not provide heap allocation, global adapter state, or microconf compatibility helpers.
 
-## Features
+## Contracts
 
-- Named partition table with lookup by index or name
-- Unified read/write/erase API
-- Storage types: NOR, EEPROM, FRAM, RAM
-- `erase_write` helper for safe NOR updates
-- Read-only partitions for protected regions
-- Bounds checking and alignment validation
-- Per-partition I/O statistics
-- CRC32 utility and CRC32-over-region
-- C99, zero dependencies, zero dynamic allocation
+- Partition names are borrowed strings and must remain valid for the life of the partition.
+- The driver context is caller-owned and must outlive the `mflash_t` instance.
+- `mflash_erase_write()` only accepts full erase-unit NOR updates; partial NOR updates are rejected.
+- EEPROM, FRAM, and RAM use validated write semantics for `mflash_erase_write()`.
+- Statistics count successful public read/write/erase operations and saturate at `UINT32_MAX`.
+- `mflash_crc32(NULL, 0)` is supported and returns `0`.
 
-## Repository Layout
+## Build
 
-- `include/mflash.h`: public API
-- `src/mflash.c`: implementation
-- `tests/test_all.c`: test suite
-- `docs/`: API reference and design notes
+With CMake:
 
-## Build and Test
+```sh
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
 
-Linux/macOS:
+With the documented Makefile path:
 
 ```sh
 cd tests
 make
 ```
 
-Direct compile:
+Direct C99 compile:
 
 ```sh
-gcc -std=c99 -Wall -Wextra -Wpedantic -Werror -Iinclude src/mflash.c tests/test_all.c -o test_all
+cc -std=c99 -Wall -Wextra -Wpedantic -Werror -Iinclude src/mflash.c tests/test_all.c -o test_all
 ./test_all
 ```
 
@@ -51,24 +54,60 @@ gcc -std=c99 -Wall -Wextra -Wpedantic -Werror -Iinclude src/mflash.c tests/test_
 
 ```c
 #include "mflash.h"
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
 
-static int drv_read(uint32_t addr, void *buf, uint32_t len, void *ctx);
-static int drv_write(uint32_t addr, const void *buf, uint32_t len, void *ctx);
-static int drv_erase(uint32_t addr, uint32_t len, void *ctx);
+typedef struct {
+    uint8_t *mem;
+    uint32_t size;
+} mock_ctx_t;
 
-int main(void) {
-    mflash_t fl;
-    mflash_driver_t drv = {
-        .read = drv_read,
-        .write = drv_write,
-        .erase = drv_erase,
-        .ctx = NULL
-    };
-
-    mflash_init(&fl, &drv);
-    mflash_add_partition(&fl, "config", 0x00000, 4096, 4096, MFLASH_TYPE_NOR, false);
-
+static int mock_read(uint32_t addr, void *buf, uint32_t len, void *ctx)
+{
+    mock_ctx_t *mock = (mock_ctx_t *)ctx;
+    if (mock == NULL || buf == NULL || addr > mock->size || len > mock->size - addr) {
+        return -1;
+    }
+    memcpy(buf, mock->mem + addr, len);
     return 0;
+}
+
+static int mock_write(uint32_t addr, const void *buf, uint32_t len, void *ctx)
+{
+    mock_ctx_t *mock = (mock_ctx_t *)ctx;
+    if (mock == NULL || buf == NULL || addr > mock->size || len > mock->size - addr) {
+        return -1;
+    }
+    memcpy(mock->mem + addr, buf, len);
+    return 0;
+}
+
+int main(void)
+{
+    uint8_t storage[256];
+    mflash_partition_t partitions[4];
+    mflash_stats_t stats[4];
+    mock_ctx_t ctx = { storage, sizeof(storage) };
+    mflash_driver_t driver = { mock_read, mock_write, NULL, &ctx };
+    mflash_t flash;
+    uint8_t value = 0x42U;
+
+    memset(storage, 0xFF, sizeof(storage));
+    if (mflash_init(&flash, &driver, partitions, stats, 4U) != MFLASH_OK) {
+        return 1;
+    }
+    if (mflash_add_partition(&flash, "config", 0U, 256U, 0U, 1U,
+                             MFLASH_TYPE_RAM, false) < 0) {
+        return 1;
+    }
+    if (mflash_write(&flash, 0U, 0U, &value, 1U) != MFLASH_OK) {
+        return 1;
+    }
+    if (mflash_read(&flash, 0U, 0U, &value, 1U) != MFLASH_OK) {
+        return 1;
+    }
+    return value == 0x42U ? 0 : 1;
 }
 ```
 
@@ -77,10 +116,7 @@ int main(void) {
 - [API Reference](docs/API_REFERENCE.md)
 - [Design](docs/DESIGN.md)
 - [Porting Guide](docs/PORTING_GUIDE.md)
-
-## CI
-
-GitHub Actions runs build and tests on every push and pull request to `master`.
+- [Changelog](CHANGELOG.md)
 
 ## License
 

@@ -1,7 +1,11 @@
-CC      ?= gcc
-CFLAGS  := -std=c99 -Wall -Wextra -Wpedantic -Werror -I../include
+CC      ?= cc
+CPPFLAGS ?=
+CFLAGS  ?=
+LDFLAGS ?=
+WARNFLAGS := -std=c99 -Wall -Wextra -Wpedantic -Werror
 SRC     := ../src/mflash.c
 TESTS   := test_all.c
+RM      ?= rm -f
 
 .PHONY: all clean
 
@@ -9,7 +13,7 @@ all: test_all
 	@./test_all
 
 test_all: $(TESTS) $(SRC) ../include/mflash.h
-	$(CC) $(CFLAGS) $(SRC) $(TESTS) -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARNFLAGS) $(SRC) $(TESTS) $(LDFLAGS) -o $@
 
 clean:
-	rm -f test_all
+	$(RM) test_all test_all.exe
