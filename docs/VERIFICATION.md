@@ -19,7 +19,7 @@ The recorded WSL verification evidence for audit timestamp `20260630_082637` is 
 
 That record includes:
 
-- repository path, branch, HEAD, tag state, and `git describe` context,
+- branch, HEAD, tag state, and `git describe` context,
 - tool versions,
 - strict GCC and Clang runtime passes,
 - sanitizer passes,
@@ -30,6 +30,4 @@ That record includes:
 
 ## Limits
 
-- Do not treat ignored `.wsl_audit/` files as repository dirtiness.
-- Do not treat generated audit helper sources as tracked project defects.
 - Do not claim scan-build passed unless a specific record says so.
