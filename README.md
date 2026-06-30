@@ -6,6 +6,8 @@
 
 `microflash` is a small C99 flash abstraction for embedded systems.
 
+It requires C99 or newer, does not allocate from the heap, and does not depend on an OS.
+
 It provides:
 
 - caller-owned partition storage,
@@ -21,8 +23,12 @@ It does not provide heap allocation, global adapter state, or microconf compatib
 
 - Partition names are borrowed strings and must remain valid for the life of the partition.
 - The driver context is caller-owned and must outlive the `mflash_t` instance.
+- Duplicate partition names are rejected.
+- Overlapping partition ranges are rejected.
 - `mflash_erase_write()` only accepts full erase-unit NOR updates; partial NOR updates are rejected.
+- RAM erase fills the selected range with zeroes.
 - EEPROM, FRAM, and RAM use validated write semantics for `mflash_erase_write()`.
+- Zero-length read/write/erase operations succeed without driver I/O.
 - Statistics count successful public read/write/erase operations and saturate at `UINT32_MAX`.
 - `mflash_crc32(NULL, 0)` is supported and returns `0`.
 
@@ -48,6 +54,24 @@ Direct C99 compile:
 ```sh
 cc -std=c99 -Wall -Wextra -Wpedantic -Werror -Iinclude src/mflash.c tests/test_all.c -o test_all
 ./test_all
+```
+
+Install and consume with `find_package`:
+
+```sh
+cmake -S . -B build-install
+cmake --build build-install
+cmake --install build-install --prefix "$PWD/prefix"
+cmake -S tests/consumer -B build-consumer -DCMAKE_PREFIX_PATH="$PWD/prefix"
+cmake --build build-consumer
+ctest --test-dir build-consumer --output-on-failure
+```
+
+ARM compile-only check:
+
+```sh
+arm-none-eabi-gcc -std=c99 -Wall -Wextra -Wpedantic -Werror -ffreestanding -mcpu=cortex-m3 -mthumb -Iinclude -c src/mflash.c -o mflash.o
+arm-none-eabi-gcc -std=c99 -Wall -Wextra -Wpedantic -Werror -ffreestanding -mcpu=cortex-m3 -mthumb -Iinclude -c tests/arm_consumer.c -o arm_consumer.o
 ```
 
 ## Quick Start
@@ -114,8 +138,13 @@ int main(void)
 ## Documentation
 
 - [API Reference](docs/API_REFERENCE.md)
+- [Cookbook](docs/COOKBOOK.md)
 - [Design](docs/DESIGN.md)
 - [Porting Guide](docs/PORTING_GUIDE.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Verification](docs/VERIFICATION.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security](SECURITY.md)
 - [Changelog](CHANGELOG.md)
 
 ## License
