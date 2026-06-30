@@ -92,8 +92,8 @@ jobs:
         run: |
           set -euxo pipefail
           command -v scan-build
-          scan-build --use-analyzer="$(command -v clang)" --status-bugs cmake -S . -B build-scan -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DBUILD_TESTING=ON
-          scan-build --use-analyzer="$(command -v clang)" --status-bugs cmake --build build-scan
+          cmake -S . -B build-scan -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DBUILD_TESTING=ON
+          CC=clang CXX=clang++ scan-build --status-bugs cmake --build build-scan
 
   windows-msvc:
     runs-on: windows-latest
