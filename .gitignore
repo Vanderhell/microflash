@@ -50,3 +50,5 @@ desktop.ini
 *.swp
 git.txt
 /prompts/
+/.wsl_audit
+wsl_microflash_audit.sh

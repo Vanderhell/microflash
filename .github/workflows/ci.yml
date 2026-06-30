@@ -90,8 +90,10 @@ jobs:
         run: cppcheck --enable=warning,performance,portability --error-exitcode=1 -I include src/mflash.c tests/test_all.c
       - name: scan-build
         run: |
-          scan-build --status-bugs cmake -S . -B build-scan -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DBUILD_TESTING=ON
-          scan-build --status-bugs cmake --build build-scan
+          set -euxo pipefail
+          command -v scan-build
+          scan-build --use-analyzer="$(command -v clang)" --status-bugs cmake -S . -B build-scan -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DBUILD_TESTING=ON
+          scan-build --use-analyzer="$(command -v clang)" --status-bugs cmake --build build-scan
 
   windows-msvc:
     runs-on: windows-latest
@@ -111,4 +113,6 @@ jobs:
       - name: Install ARM toolchain
         run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi
       - name: Compile
-        run: arm-none-eabi-gcc -std=c99 -Wall -Wextra -Wpedantic -Werror -ffreestanding -fno-builtin -Iinclude -c src/mflash.c -o mflash.o
+        run: |
+          arm-none-eabi-gcc -std=c99 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wcast-qual -Wwrite-strings -Wformat=2 -Werror -ffreestanding -mcpu=cortex-m3 -mthumb -Iinclude -c src/mflash.c -o mflash.o
+          arm-none-eabi-gcc -std=c99 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wcast-qual -Wwrite-strings -Wformat=2 -Werror -ffreestanding -mcpu=cortex-m3 -mthumb -Iinclude -c tests/arm_consumer.c -o arm_consumer.o

@@ -63,12 +63,12 @@ static bool mflash_u32_span_fits(uint32_t size, uint32_t offset, uint32_t len)
     return (offset <= size) && (len <= (size - offset));
 }
 
-static bool mflash_u32_add(uint32_t a, uint32_t b, uint32_t *sum_out)
+static bool mflash_u32_add(uint32_t lhs, uint32_t rhs, uint32_t *sum_out)
 {
-    if (b > UINT32_MAX - a) {
+    if (rhs > UINT32_MAX - lhs) {
         return false;
     }
-    *sum_out = a + b;
+    *sum_out = lhs + rhs;
     return true;
 }
 
@@ -395,7 +395,7 @@ size_t mflash_partition_count(const mflash_t *flash)
     return flash->count;
 }
 
-mflash_err_t mflash_read(mflash_t *flash, size_t part,
+mflash_err_t mflash_read(const mflash_t *flash, size_t part,
                          uint32_t offset, void *buf, uint32_t len)
 {
     mflash_err_t err = MFLASH_OK;
@@ -414,7 +414,7 @@ mflash_err_t mflash_read(mflash_t *flash, size_t part,
     return err;
 }
 
-mflash_err_t mflash_write(mflash_t *flash, size_t part,
+mflash_err_t mflash_write(const mflash_t *flash, size_t part,
                           uint32_t offset, const void *buf, uint32_t len)
 {
     if (flash == NULL || buf == NULL) {

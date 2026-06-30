@@ -405,6 +405,7 @@ TEST(test_add_partition_invalid)
     ASSERT_EQ(MFLASH_ERR_INVALID, mflash_add_partition(&flash_a, "bad",
                                                        0U, 64U, 16U, 1U,
                                                        MFLASH_TYPE_RAM, false));
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
     ASSERT_EQ(MFLASH_ERR_INVALID, mflash_add_partition(&flash_a, "bad",
                                                        0U, 64U, 0U, 1U,
                                                        (mflash_type_t)99, false));
@@ -417,7 +418,9 @@ TEST(test_add_partition_full)
 
     reset_all();
     for (i = 0U; i < TEST_CAPACITY; i++) {
-        snprintf(names[i], sizeof(names[i]), "p%u", (unsigned)i);
+        int written = snprintf(names[i], sizeof(names[i]), "p%u", (unsigned)i);
+
+        ASSERT_TRUE(written > 0);
         ASSERT_GE(mflash_add_partition(&flash_a, names[i], (uint32_t)(i * 2U),
                                        1U, 0U, 1U, MFLASH_TYPE_RAM, false), 0);
     }
@@ -487,7 +490,7 @@ TEST(test_nor_partition_validation)
 
 TEST(test_write_read_ram)
 {
-    uint8_t wbuf[] = { 0xDEU, 0xADU, 0xBEU, 0xEFU };
+    const uint8_t wbuf[] = { 0xDEU, 0xADU, 0xBEU, 0xEFU };
     uint8_t rbuf[4] = { 0U };
 
     reset_all();
@@ -499,7 +502,7 @@ TEST(test_write_read_ram)
 
 TEST(test_write_read_offset)
 {
-    uint8_t wbuf[] = { 0xCAU, 0xFEU };
+    const uint8_t wbuf[] = { 0xCAU, 0xFEU };
     uint8_t rbuf[2] = { 0U };
 
     reset_all();
@@ -587,7 +590,7 @@ TEST(test_erase_write_multi_sector)
 
 TEST(test_erase_write_partial_nor_rejected)
 {
-    uint8_t data[] = { 0x11U, 0x22U, 0x33U };
+    const uint8_t data[] = { 0x11U, 0x22U, 0x33U };
 
     reset_all();
     add_nor_partition(&flash_a, "nor", 0U, 256U, 64U, 4U, false);
@@ -598,7 +601,7 @@ TEST(test_erase_write_partial_nor_rejected)
 
 TEST(test_erase_write_zero_length_no_io)
 {
-    uint8_t data[] = { 0x11U };
+    const uint8_t data[] = { 0x11U };
 
     reset_all();
     add_nor_partition(&flash_a, "nor", 0U, 256U, 64U, 4U, false);
@@ -609,7 +612,7 @@ TEST(test_erase_write_zero_length_no_io)
 
 TEST(test_eeprom_erase_fills_ff)
 {
-    uint8_t data[] = { 0x11U, 0x22U, 0x33U };
+    const uint8_t data[] = { 0x11U, 0x22U, 0x33U };
     size_t i = 0U;
 
     reset_all();
@@ -623,7 +626,7 @@ TEST(test_eeprom_erase_fills_ff)
 
 TEST(test_ram_erase_zero_fills)
 {
-    uint8_t data[] = { 0x11U, 0x22U, 0x33U };
+    const uint8_t data[] = { 0x11U, 0x22U, 0x33U };
     size_t i = 0U;
 
     reset_all();
@@ -647,7 +650,7 @@ TEST(test_read_out_of_bounds)
 
 TEST(test_write_out_of_bounds)
 {
-    uint8_t buf[128] = { 0U };
+    const uint8_t buf[128] = { 0U };
 
     reset_all();
     add_ram_partition_bytes(&flash_a, "small", 0U, 64U);
@@ -676,7 +679,7 @@ TEST(test_null_ops)
 
 TEST(test_no_driver_io_on_validation_failure)
 {
-    uint8_t buf[] = { 0x42U };
+    const uint8_t buf[] = { 0x42U };
 
     reset_all();
     add_nor_partition(&flash_a, "nor", 0U, 256U, 64U, 4U, false);
@@ -774,7 +777,7 @@ TEST(test_stats)
 TEST(test_stats_reset)
 {
     mflash_stats_t stats;
-    uint8_t buf[] = { 0x00U };
+    const uint8_t buf[] = { 0x00U };
 
     reset_all();
     add_ram_partition(&flash_a);
@@ -865,6 +868,7 @@ TEST(test_err_str)
     ASSERT_STR_EQ("ok", mflash_err_str(MFLASH_OK));
     ASSERT_STR_EQ("out of bounds", mflash_err_str(MFLASH_ERR_BOUNDS));
     ASSERT_STR_EQ("alignment error", mflash_err_str(MFLASH_ERR_ALIGN));
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
     ASSERT_STR_EQ("unknown error", mflash_err_str((mflash_err_t)99));
 }
 

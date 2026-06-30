@@ -90,9 +90,9 @@ const mflash_partition_t *mflash_partition_at(const mflash_t *flash,
                                               size_t index);
 size_t mflash_partition_count(const mflash_t *flash);
 
-mflash_err_t mflash_read(mflash_t *flash, size_t part,
+mflash_err_t mflash_read(const mflash_t *flash, size_t part,
                          uint32_t offset, void *buf, uint32_t len);
-mflash_err_t mflash_write(mflash_t *flash, size_t part,
+mflash_err_t mflash_write(const mflash_t *flash, size_t part,
                           uint32_t offset, const void *buf, uint32_t len);
 mflash_err_t mflash_erase(mflash_t *flash, size_t part,
                           uint32_t offset, uint32_t len);
