@@ -1,10 +1,9 @@
 #include "mflash.h"
 
-static int bad_read(uint32_t addr, const void *buf, uint32_t len, void *ctx)
+static int bad_read(uint32_t addr, void *buf, void *ctx)
 {
     (void)addr;
     (void)buf;
-    (void)len;
     (void)ctx;
     return 0;
 }
