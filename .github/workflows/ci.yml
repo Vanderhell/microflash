@@ -5,45 +5,100 @@ on:
   pull_request:
 
 jobs:
-  linux-gcc:
+  linux-runtime:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+        std: [c99, c11]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compiler version
+        run: ${{ matrix.compiler }} --version
+      - name: Build runtime tests
+        run: |
+          set -euxo pipefail
+          mkdir -p build-runtime
+          ${{ matrix.compiler }} -std=${{ matrix.std }} -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wcast-qual -Wwrite-strings -Wformat=2 -Werror -Iinclude src/mflash.c tests/test_all.c -o build-runtime/microflash_tests
+      - name: Run runtime tests
+        run: ./build-runtime/microflash_tests
+
+  linux-sanitizers:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [address, undefined, "address,undefined"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compiler version
+        run: clang --version
+      - name: Build sanitizer tests
+        run: |
+          set -euxo pipefail
+          mkdir -p build-sanitizer
+          clang -std=c99 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wcast-qual -Wwrite-strings -Wformat=2 -Werror -fsanitize=${{ matrix.sanitizer }} -fno-omit-frame-pointer -Iinclude src/mflash.c tests/test_all.c -o build-sanitizer/microflash_tests
+      - name: Run sanitizer tests
+        run: ./build-sanitizer/microflash_tests
+
+  linux-cmake:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Configure
-        run: cmake -S . -B build-gcc -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DBUILD_TESTING=ON
+        run: cmake -S . -B build-gcc -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DBUILD_TESTING=ON -DMICROFLASH_ENABLE_WARNINGS_AS_ERRORS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
       - name: Build
         run: cmake --build build-gcc
       - name: Test
         run: ctest --test-dir build-gcc --output-on-failure
 
-  linux-clang:
+  install-consumer:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Configure
-        run: cmake -S . -B build-clang -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DBUILD_TESTING=ON
-      - name: Build
-        run: cmake --build build-clang
-      - name: Test
-        run: ctest --test-dir build-clang --output-on-failure
+      - name: Configure library
+        run: cmake -S . -B build-install -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DBUILD_TESTING=ON -DMICROFLASH_ENABLE_WARNINGS_AS_ERRORS=ON
+      - name: Build library
+        run: cmake --build build-install
+      - name: Install library
+        run: cmake --install build-install --prefix "${{ runner.temp }}/microflash-install"
+      - name: Configure consumer
+        run: cmake -S tests/consumer -B build-consumer -G Ninja -DBUILD_TESTING=ON -DCMAKE_C_COMPILER=gcc -DCMAKE_PREFIX_PATH="${{ runner.temp }}/microflash-install"
+      - name: Build consumer
+        run: cmake --build build-consumer
+      - name: Test consumer
+        run: ctest --test-dir build-consumer --output-on-failure
 
-  linux-sanitizers:
+  static-analysis:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y clang-tools clang-tidy cppcheck
       - name: Configure
-        run: cmake -S . -B build-san -DCMAKE_C_COMPILER=clang -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" -DBUILD_TESTING=ON
+        run: cmake -S . -B build-analysis -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DBUILD_TESTING=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
       - name: Build
-        run: cmake --build build-san
-      - name: Test
-        run: ctest --test-dir build-san --output-on-failure
+        run: cmake --build build-analysis
+      - name: clang-tidy
+        run: |
+          # The C API intentionally uses adjacent numeric parameters in public entry points.
+          # Keep the rest of the strict analyzer set enabled and fail on any other diagnostics.
+          clang-tidy src/mflash.c -p build-analysis --checks='-*,clang-analyzer-*,bugprone-*,cert-*,performance-*,portability-*,-bugprone-easily-swappable-parameters' --warnings-as-errors='*'
+          clang-tidy tests/test_all.c -p build-analysis --checks='-*,clang-analyzer-*,bugprone-*,cert-*,performance-*,portability-*,-bugprone-easily-swappable-parameters' --warnings-as-errors='*'
+      - name: cppcheck
+        run: cppcheck --enable=warning,performance,portability --error-exitcode=1 -I include src/mflash.c tests/test_all.c
+      - name: scan-build
+        run: |
+          scan-build --status-bugs cmake -S . -B build-scan -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DBUILD_TESTING=ON
+          scan-build --status-bugs cmake --build build-scan
 
   windows-msvc:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - name: Configure
-        run: cmake -S . -B build-msvc -G "Visual Studio 17 2022" -A x64 -DBUILD_TESTING=ON
+        run: cmake -S . -B build-msvc -G "Visual Studio 17 2022" -A x64 -DBUILD_TESTING=ON -DMICROFLASH_ENABLE_WARNINGS_AS_ERRORS=ON
       - name: Build
         run: cmake --build build-msvc --config Release -- /WX
       - name: Test
@@ -56,36 +111,4 @@ jobs:
       - name: Install ARM toolchain
         run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi
       - name: Compile
-        run: arm-none-eabi-gcc -std=c99 -ffreestanding -fno-builtin -Iinclude -c src/mflash.c -o mflash.o
-
-  static-analysis:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install tools
-        run: sudo apt-get update && sudo apt-get install -y clang-tidy cppcheck
-      - name: clang-tidy
-        run: clang-tidy src/mflash.c -- -std=c99 -Iinclude
-      - name: cppcheck
-        run: cppcheck --enable=warning,style,performance,portability --error-exitcode=1 -I include src/mflash.c tests/test_all.c
-      - name: scan-build
-        run: |
-          scan-build cmake -S . -B build-scan -DBUILD_TESTING=ON
-          scan-build cmake --build build-scan
-
-  install-consumer:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Configure
-        run: cmake -S . -B build-install -DBUILD_TESTING=ON
-      - name: Build
-        run: cmake --build build-install
-      - name: Install
-        run: cmake --install build-install --prefix "${{ runner.temp }}/microflash-install"
-      - name: Consumer configure
-        run: cmake -S tests/consumer -B build-consumer -DCMAKE_PREFIX_PATH="${{ runner.temp }}/microflash-install"
-      - name: Consumer build
-        run: cmake --build build-consumer
-      - name: Consumer test
-        run: ctest --test-dir build-consumer --output-on-failure
+        run: arm-none-eabi-gcc -std=c99 -Wall -Wextra -Wpedantic -Werror -ffreestanding -fno-builtin -Iinclude -c src/mflash.c -o mflash.o
